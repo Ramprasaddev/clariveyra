@@ -1,0 +1,129 @@
+<section class="workspace-page analytics-page" aria-labelledby="analytics-title">
+  <header class="page-heading">
+    <div>
+      <h1 id="analytics-title" tabindex="-1">Workspace analytics</h1>
+      <p>See when ClariVeyra asks for clarification and how those conversations turn out.</p>
+    </div>
+    <div class="period-group" role="group" aria-label="Analytics date range">
+      @for (option of periods; track option.value) {
+        <button type="button" [class.active]="period() === option.value" [attr.aria-pressed]="period() === option.value"
+          (click)="load(option.value)">{{option.label}}</button>
+      }
+    </div>
+  </header>
+
+  @if (loading()) {
+    <div class="workspace-card page-state" role="status">Loading workspace analytics…</div>
+  } @else if (error()) {
+    <div class="workspace-card page-state" role="alert">
+      <p>{{error()}}</p><button class="outline" (click)="load(period())">Retry analytics</button>
+    </div>
+  } @else if (data(); as a) {
+    @if (a.prompts) {
+      <div class="kpi-grid" aria-label="Workspace totals">
+        <article class="workspace-card kpi">
+          <h2>Prompts</h2><strong>{{a.prompts | number}}</strong>
+          <span>{{a.activeConversations | number}} active {{a.activeConversations === 1 ? 'conversation' : 'conversations'}}</span>
+        </article>
+        <article class="workspace-card kpi">
+          <h2>Clarification rate</h2><strong>{{a.clarified / a.prompts | percent:'1.0-1'}}</strong>
+          <span>{{a.clarified | number}} of {{a.prompts | number}} prompts</span>
+        </article>
+        <article class="workspace-card kpi">
+          <h2>Clarified prompts answered</h2><strong>{{(a.clarified - a.pending) | number}}</strong>
+          <span>{{a.pending | number}} awaiting clarification</span>
+        </article>
+        <article class="workspace-card kpi">
+          <h2>Average API latency</h2><strong>{{a.averageSeconds === null ? '—' : ((a.averageSeconds | number:'1.1-2') + ' s')}}</strong>
+          <span>{{a.calls | number}} chat {{a.calls === 1 ? 'call' : 'calls'}} · excludes user wait time</span>
+        </article>
+      </div>
+
+      <div class="workspace-grid">
+        <section class="workspace-card activity-card" aria-labelledby="activity-title">
+          <div class="card-heading">
+            <div><h2 id="activity-title">Prompt activity</h2><p>{{period() === 'all' ? 'Last 12 calendar months' : 'Per day'}} · UTC</p></div>
+            <button class="outline compact" (click)="exportActivity()">Export CSV</button>
+          </div>
+          <div class="legend">
+            <span><i class="swatch without" aria-hidden="true"></i>Without clarification</span>
+            <span><i class="swatch with" aria-hidden="true"></i>With clarification</span>
+          </div>
+          <div class="activity-plot" aria-hidden="true">
+            <div class="axis-ticks"><span>{{peak()}}</span><span>0</span></div>
+            <div class="activity-bars" [style.--buckets]="a.activity.length">
+              @for (bucket of a.activity; track bucket.date; let i = $index) {
+                <div class="activity-column" [title]="label(bucket.date, true) + ': ' + bucket.direct + ' without clarification, ' + bucket.clarified + ' with clarification'">
+                  <div class="bar-track">
+                    <div class="bar-fill with" [style.height.%]="bucket.clarified / peak() * 100"></div>
+                    <div class="bar-fill without" [style.height.%]="bucket.direct / peak() * 100"></div>
+                  </div>
+                  <span class="chart-tick">{{showTick(i, a.activity.length) ? label(bucket.date) : ''}}</span>
+                </div>
+              }
+            </div>
+          </div>
+          <details class="activity-table">
+            <summary>View activity data</summary>
+            <table class="stat-table">
+              <thead><tr><th scope="col">Date</th><th scope="col">Without clarification</th><th scope="col">With clarification</th></tr></thead>
+              <tbody>
+                @for (bucket of a.activity; track bucket.date) {
+                  <tr><th scope="row">{{label(bucket.date, true)}}</th><td>{{bucket.direct}}</td><td>{{bucket.clarified}}</td></tr>
+                }
+              </tbody>
+            </table>
+          </details>
+        </section>
+
+        <section class="workspace-card" aria-labelledby="models-title">
+          <div class="card-heading"><div><h2 id="models-title">Model usage</h2><p>Prompts handled in this period</p></div></div>
+          <ul class="model-usage">
+            @for (model of a.modelUsage; track model.id) {
+              <li>
+                <div><span>{{model.label}}</span><strong>{{model.turns | number}}</strong></div>
+                <div class="usage-track" aria-hidden="true"><span [style.width.%]="model.turns / a.prompts * 100"></span></div>
+              </li>
+            }
+          </ul>
+          <dl class="compact-stats">
+            <div><dt>Average tokens per chat call</dt><dd>{{a.averageTokens === null ? '—' : (a.averageTokens | number:'1.0-0')}}</dd></div>
+          </dl>
+          @if (a.tokenCoverage < a.calls) {
+            <p class="subtle">{{a.tokenCoverage}} of {{a.calls}} chat calls reported token usage.</p>
+          }
+        </section>
+
+        <section class="workspace-card" aria-labelledby="clarification-title">
+          <div class="card-heading"><div><h2 id="clarification-title">Clarification outcomes</h2><p>Prompts and follow-up questions</p></div></div>
+          <dl class="compact-stats">
+            <div><dt>Without clarification</dt><dd>{{a.direct | number}}</dd></div>
+            <div><dt>With clarification</dt><dd>{{a.clarified | number}}</dd></div>
+            <div><dt>Questions asked</dt><dd>{{a.questions | number}}</dd></div>
+            <div><dt>Questions per clarified prompt</dt><dd>{{a.clarified ? (a.questions / a.clarified | number:'1.1-1') : '—'}}</dd></div>
+          </dl>
+        </section>
+
+        <section class="workspace-card" aria-labelledby="quality-title">
+          <div class="card-heading"><div><h2 id="quality-title">Response quality</h2><p>Feedback and paired comparisons</p></div></div>
+          <dl class="compact-stats">
+            <div><dt>Responses with feedback</dt><dd>{{a.rated | number}}</dd></div>
+            <div><dt>Average user rating</dt><dd>{{a.averageRating === null ? '—' : ((a.averageRating | number:'1.1-1') + '/5')}}</dd></div>
+            <div><dt>Normal vs. clarified comparisons</dt><dd>{{a.compared | number}}</dd></div>
+            <div><dt>Preferred response</dt><dd>{{a.preferredEnhanced}} enhanced · {{a.preferredNormal}} normal</dd></div>
+            @if (a.evaluated) {
+              <div><dt>Average evaluation · {{a.evaluated}} {{a.evaluated === 1 ? 'pair' : 'pairs'}}</dt>
+                <dd>{{a.averageEnhancedScore | number:'1.0-1'}} enhanced · {{a.averageNormalScore | number:'1.0-1'}} normal</dd></div>
+            }
+          </dl>
+        </section>
+      </div>
+    } @else {
+      <section class="workspace-card page-state">
+        <h2>No prompts in this period</h2>
+        <p>Choose a wider range or start a conversation to see activity here.</p>
+        <button class="primary" (click)="startChat.emit()">New conversation</button>
+      </section>
+    }
+  }
+</section>

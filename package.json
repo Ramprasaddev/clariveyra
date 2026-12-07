@@ -1,0 +1,37 @@
+{
+  "name": "clariveyra",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "ng serve --proxy-config proxy.json",
+    "build": "ng build",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "playwright test",
+    "db:init": "node --env-file-if-exists=.env server/migrate.js"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.2",
+    "@angular/compiler": "^22.3.2",
+    "@angular/core": "^22.3.2",
+    "@angular/forms": "^22.3.2",
+    "@angular/platform-browser": "^22.3.2",
+    "express": "^5.1.0",
+    "highlight.js": "^11.11.1",
+    "marked": "^15.0.0",
+    "rxjs": "^7.8.1",
+    "tslib": "^2.8.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.2",
+    "@playwright/test": "^1.58.2",
+    "typescript": "~6.0.0"
+  },
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
+  "description": "Adaptive Intent Clarification Engine for Large Language Models"
+}

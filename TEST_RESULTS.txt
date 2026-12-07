@@ -1,0 +1,21 @@
+ClariVeyra 1.0.0 verification — December 7, 2026
+
+Environment
+Windows, Node.js 26.14.0, Angular 22, Playwright with installed Chrome (Chromium).
+
+Passed
+- npm test: 21 passed. Covers clarification routing, structured repair, the
+  question cap, partial and skipped answers, model pinning, timeouts, streaming,
+  SQLite persistence, date-range aggregation, and all-time API compatibility.
+- npm run build: Angular production build passed. The logo is copied unmodified
+  into the production output and is served as the favicon.
+- npm run test:e2e: 4 passed. Covers the existing chat flow, model selection,
+  comparison, feedback, SQLite restoration after restart, mobile Settings and
+  persisted preferences, analytics date controls and CSV export, and preserving
+  unsent clarification selections while viewing analytics.
+
+Provider scope
+Browser tests use deterministic mock responses and isolated SQLite databases.
+Both live providers passed the original application smoke checks before the
+rebrand. This verification reused the existing adapters without sending new
+live requests or changing credentials.

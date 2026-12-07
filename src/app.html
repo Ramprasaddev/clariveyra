@@ -1,0 +1,230 @@
+<div class="shell" [class.dark]="dark">
+  <button *ngIf="menu" class="sidebar-backdrop" (click)="menu=false" aria-label="Close sidebar"></button>
+  <aside [class.open]="menu" aria-label="Conversations">
+    <div class="brand">
+      <img class="logo" src="clariveyra.png" alt="" width="36" height="36">
+      <span>ClariVeyra</span>
+      <button class="collapse" (click)="menu=false" aria-label="Hide sidebar">‹</button>
+    </div>
+    <button class="new" (click)="newChat()" [disabled]="busy">＋ New conversation</button>
+    <input class="search" [ngModel]="search" (ngModelChange)="filterConversations($event)" placeholder="Search conversations" aria-label="Search conversations">
+    <nav class="history-list">
+      <ng-container *ngFor="let heading of groups">
+        <ng-container *ngIf="group(heading) as chats">
+          <h2 *ngIf="chats.length">{{heading}}</h2>
+          <button class="history" *ngFor="let item of chats" (click)="open(item.id)" [class.current]="view === 'chat' && chat?.id === item.id" [attr.aria-current]="view === 'chat' && chat?.id === item.id ? 'page' : null" [disabled]="busy">{{item.title}}</button>
+        </ng-container>
+      </ng-container>
+      <p *ngIf="search && !visibleSummaries.length" class="muted">No matching conversations.</p>
+    </nav>
+    <nav class="aside-bottom" aria-label="Workspace">
+      <button class="history" [class.current]="view === 'chat'" [attr.aria-current]="view === 'chat' ? 'page' : null" (click)="showView('chat')">Chat</button>
+      <button class="history" [class.current]="view === 'analytics'" [attr.aria-current]="view === 'analytics' ? 'page' : null" (click)="showView('analytics')">Analytics</button>
+      <button class="history" [class.current]="view === 'settings'" [attr.aria-current]="view === 'settings' ? 'page' : null" (click)="showView('settings')">Settings</button>
+      <p>Understand first. Generate better.</p>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="workspace-bar">
+      <button *ngIf="!menu" class="outline menu-toggle" (click)="menu=true" aria-label="Show sidebar">☰</button>
+      <div class="header-brand" *ngIf="!menu">
+        <img src="clariveyra.png" alt="" width="24" height="24">
+        <strong>ClariVeyra</strong>
+      </div>
+      <label *ngIf="view === 'chat'" class="model">Model
+        <select aria-label="Model" [ngModel]="active" (ngModelChange)="selectModel($event)" [disabled]="busy || loading || !config">
+          <option value="" disabled>Select a model</option>
+          <option *ngFor="let model of config?.models" [value]="model.id" [disabled]="!model.available">{{model.label}}{{model.available ? '' : ' · ' + model.unavailableReason}}</option>
+        </select>
+      </label>
+      <span *ngIf="config?.mock" class="muted mock">Mock mode</span>
+      <details class="header-actions" *ngIf="view === 'chat' && chat">
+        <summary>Conversation</summary>
+        <div class="popover">
+          <button (click)="rename()" [disabled]="busy">Rename</button>
+          <button (click)="remove()" [disabled]="busy">Delete…</button>
+          <button (click)="exportReport('json')" [disabled]="!turns.length">Export JSON</button>
+          <button (click)="exportReport('csv')" [disabled]="!turns.length">Export metrics CSV</button>
+        </div>
+      </details>
+      <button *ngIf="view !== 'chat'" class="outline back-to-chat" (click)="showView('chat')">Back to chat</button>
+    </header>
+
+    <app-workspace-analytics *ngIf="view === 'analytics'" (startChat)="newChat()"></app-workspace-analytics>
+
+    <div *ngIf="view === 'settings'" class="workspace-scroll">
+      <section class="workspace-page settings-page" aria-labelledby="settings-title">
+        <header class="page-heading">
+          <div><h1 id="settings-title" tabindex="-1">Settings</h1><p>Manage the appearance and models for this ClariVeyra workspace.</p></div>
+        </header>
+
+        <div class="settings-grid">
+          <section class="workspace-card" aria-labelledby="appearance-title">
+            <div class="card-heading"><div><h2 id="appearance-title">Appearance</h2><p>Theme preference is saved in this browser.</p></div></div>
+            <fieldset class="theme-picker">
+              <legend>Color theme</legend>
+              <label *ngFor="let option of themes" [class.theme-selected]="theme === option.value">
+                <input type="radio" name="workspace-theme" [value]="option.value" [checked]="theme === option.value" (change)="setTheme(option.value)">
+                <span class="theme-preview" [class]="option.value" aria-hidden="true"><i></i><i></i></span>
+                <span>{{option.label}}</span>
+              </label>
+            </fieldset>
+          </section>
+
+          <section class="workspace-card" aria-labelledby="settings-models-title">
+            <div class="card-heading"><div><h2 id="settings-models-title">AI models</h2><p>The selected model applies to new prompts.</p></div></div>
+            <label class="settings-model-select">Preferred chat model
+              <select aria-label="Preferred chat model" [ngModel]="active" (ngModelChange)="selectModel($event)" [disabled]="busy || !config">
+                <option value="" disabled>Select a model</option>
+                <option *ngFor="let model of config?.models" [value]="model.id" [disabled]="!model.available">{{model.label}}</option>
+              </select>
+            </label>
+            <ul class="settings-model-list">
+              <li *ngFor="let model of config?.models">
+                <div>
+                  <strong>{{model.label}}</strong>
+                  <small>{{model.available ? model.model : model.unavailableReason}}</small>
+                </div>
+                <span class="model-status" [class.ready]="model.available">{{model.available ? (config?.mock ? 'Simulated' : 'Available') : 'Unavailable'}}</span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="workspace-card" aria-labelledby="data-title">
+            <div class="card-heading"><div><h2 id="data-title">Data and evaluation</h2><p>Conversation history is stored in a local SQLite database.</p></div></div>
+            <dl class="compact-stats">
+              <div><dt>Response comparisons</dt><dd>On demand</dd></div>
+              <div><dt>Azure evaluation</dt><dd>{{config?.autoEvaluation ? 'Runs after comparison' : config?.evaluator ? 'On demand' : 'Unavailable'}}</dd></div>
+            </dl>
+            <p class="subtle">Open a conversation to export its messages and metrics.</p>
+          </section>
+
+          <section class="workspace-card settings-about" aria-labelledby="about-title">
+            <img src="clariveyra.png" alt="" width="48" height="48">
+            <div>
+              <h2 id="about-title">ClariVeyra</h2>
+              <p>Understand first. Generate better.</p>
+              <small>Adaptive Intent Clarification Engine for Large Language Models · v1.0.0</small>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <ng-container *ngIf="view === 'chat'">
+      <section class="conversation" id="conversation" aria-label="Chat messages" [attr.aria-busy]="busy || loading">
+        <div class="welcome" *ngIf="!turns.length && !busy && !loading">
+          <img class="hero-logo" src="clariveyra.png" alt="" width="64" height="64">
+          <h1>What would you like to work on today?</h1>
+          <p>Understand first. Generate better.</p>
+          <div class="suggestions">
+            <button *ngFor="let suggestion of suggestions" (click)="draft=suggestion; composer.focus()">{{suggestion}} <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+
+        <article *ngFor="let turn of turns; trackBy: trackTurn">
+          <div class="user">{{turn.prompt}}</div>
+          <div class="prompt-actions" *ngIf="turn === latest">
+            <button (click)="edit(turn)" [disabled]="busy">Edit prompt</button>
+          </div>
+          <div class="assistant">
+            <img class="avatar" src="clariveyra.png" alt="" width="30" height="30">
+            <div class="content">
+              <div class="name">{{answerModel(turn)}}</div>
+              <section class="clarify" *ngFor="let card of turn.cards">
+                <h2>Clarification</h2>
+                <p *ngIf="card.reason">{{card.reason}}</p>
+                <small *ngIf="!card.submitted">{{progress(card)}} of {{card.questions.length}} answered</small>
+                <div class="question" *ngFor="let question of card.questions; index as index">
+                  <strong>{{index + 1}}. {{question.text}}</strong>
+                  <ng-container *ngIf="card.submitted as submitted; else controls">
+                    <p class="submitted" [class.muted]="!submitted[question.id]">{{submitted[question.id] || 'Skipped'}}</p>
+                  </ng-container>
+                  <ng-template #controls>
+                    <ng-container *ngIf="answers[question.id] as answer">
+                      <div class="options" *ngIf="question.options.length">
+                        <button *ngFor="let option of question.options" [disabled]="busy || answer.skipped" (click)="choose(question, option)"
+                          [class.selected]="answer.choices.includes(option) && !answer.skipped" [attr.aria-pressed]="answer.choices.includes(option) && !answer.skipped">{{option}}</button>
+                        <button *ngIf="question.allowCustom" [disabled]="busy || answer.skipped" (click)="chooseOther(question)" [class.selected]="answer.other && !answer.skipped" [attr.aria-pressed]="answer.other && !answer.skipped">Other</button>
+                      </div>
+                      <textarea *ngIf="question.type === 'text' || answer.other" rows="2" maxlength="4000" [(ngModel)]="answer.custom" [disabled]="busy || answer.skipped" [attr.aria-label]="question.text" [placeholder]="answer.other ? 'Enter your own answer' : 'Your answer'"></textarea>
+                      <input *ngIf="question.type === 'number'" type="number" [(ngModel)]="answer.custom" [disabled]="busy || answer.skipped" [attr.aria-label]="question.text">
+                      <button class="skip" (click)="answer.skipped=!answer.skipped" [disabled]="busy" [attr.aria-pressed]="answer.skipped">{{answer.skipped ? 'Undo skip' : 'Skip question'}}</button>
+                    </ng-container>
+                  </ng-template>
+                </div>
+                <div class="actions" *ngIf="!card.submitted">
+                  <button class="outline" (click)="advance(turn, true)" [disabled]="busy">Skip all</button>
+                  <button class="primary" (click)="advance(turn, false)" [disabled]="busy">Continue</button>
+                </div>
+              </section>
+
+              <ng-container *ngIf="turn.action === 'answer'">
+                <div class="comparison" [class.pair]="turn.baseline">
+                  <div>
+                    <h3 *ngIf="turn.baseline">Enhanced</h3>
+                    <div class="markdown" [innerHTML]="rendered(turn.answer).html"></div>
+                    <div *ngIf="rendered(turn.answer).blocks.length" class="tools"><button *ngFor="let block of rendered(turn.answer).blocks; index as i" (click)="copy(block)">Copy code{{rendered(turn.answer).blocks.length > 1 ? ' ' + (i + 1) : ''}}</button></div>
+                  </div>
+                  <div *ngIf="turn.baseline">
+                    <h3>Normal</h3>
+                    <div class="markdown" [innerHTML]="rendered(turn.baseline).html"></div>
+                    <div *ngIf="rendered(turn.baseline).blocks.length" class="tools"><button *ngFor="let block of rendered(turn.baseline).blocks; index as i" (click)="copy(block)">Copy normal code{{rendered(turn.baseline).blocks.length > 1 ? ' ' + (i + 1) : ''}}</button></div>
+                    <small *ngIf="turn.baseline_calls.at(-1)?.finish_reason === 'length'">The normal response reached the output limit.</small>
+                  </div>
+                </div>
+                <p *ngIf="turn.baseline && hasAnswers(turn)" class="muted">The enhanced response used your clarification answers.</p>
+                <p class="warning" *ngIf="turn.calls.at(-1)?.finish_reason === 'length'">This response reached the output limit. <button (click)="action(turn, 'continue')" [disabled]="busy">Continue answer</button></p>
+                <div class="tools">
+                  <button (click)="copy(turn.answer)">Copy response</button>
+                  <button *ngIf="turn === latest" (click)="regenerate(turn)" [disabled]="busy || !active">Regenerate</button>
+                  <button *ngIf="!turn.baseline && turn.calls.length" (click)="action(turn, 'baseline')" [disabled]="busy">Compare</button>
+                  <button *ngIf="turn.baseline && config?.evaluator && !turn.evaluation" (click)="action(turn, 'evaluate')" [disabled]="busy">Evaluate with Azure</button>
+                  <button (click)="metricsId=metricsId === turn.id ? '' : turn.id" [attr.aria-expanded]="metricsId === turn.id">Metrics</button>
+                </div>
+                <table *ngIf="metricsId === turn.id || turn.baseline" class="stat-table">
+                  <thead><tr><th scope="col">Metric</th><th scope="col">Enhanced</th><th scope="col" *ngIf="turn.baseline">Normal</th></tr></thead>
+                  <tbody>
+                    <tr *ngFor="let column of comparisonColumns"><th scope="row">{{column.label}}</th><td>{{sum(turn.calls, column.key)}}</td><td *ngIf="turn.baseline">{{sum(turn.baseline_calls, column.key)}}</td></tr>
+                    <tr><th scope="row">API calls</th><td>{{turn.calls.length}}</td><td *ngIf="turn.baseline">{{turn.baseline_calls.length}}</td></tr>
+                    <tr><th scope="row">Questions</th><td>{{turn.asked.length}}</td><td *ngIf="turn.baseline">0</td></tr>
+                    <tr><th scope="row">Turn time</th><td>{{turn.elapsed_seconds | number:'1.0-2'}} s</td><td *ngIf="turn.baseline">{{sum(turn.baseline_calls, 'seconds')}} s API</td></tr>
+                  </tbody>
+                </table>
+                <div class="evaluation" *ngIf="turn.evaluation as evaluated">
+                  <strong>Enhanced {{evaluated.adaptive_score}}/100 · Normal {{evaluated.baseline_score}}/100</strong>
+                  <p>{{evaluated.explanation}}</p><small>{{evaluated.limitations}} · {{sum(turn.evaluation_calls, 'total_tokens')}} evaluation tokens</small>
+                </div>
+                <details class="feedback" *ngIf="feedback[turn.id] as rating">
+                  <summary>{{turn.feedback ? 'Edit feedback' : 'Rate response'}}</summary>
+                  <form (ngSubmit)="saveFeedback(turn)">
+                    <label>Reaction <select [(ngModel)]="rating.reaction" name="reaction" aria-label="Reaction"><option value="">Choose</option><option value="like">Like</option><option value="dislike">Dislike</option></select></label>
+                    <label>Rating <select [(ngModel)]="rating.rating" name="rating" aria-label="Rating"><option [ngValue]="undefined">Choose</option><option *ngFor="let score of [1,2,3,4,5]" [ngValue]="score">{{score}}/5</option></select></label>
+                    <label *ngIf="turn.baseline">Preferred <select [(ngModel)]="rating.preference" name="preference" aria-label="Preferred response"><option value="">Choose</option><option>Enhanced</option><option>Normal</option><option>Tie</option><option>Neither</option></select></label>
+                    <label class="comment">Feedback <textarea name="comment" [(ngModel)]="rating.comment" maxlength="2000" rows="2"></textarea></label>
+                    <button class="outline" type="submit" [disabled]="busy">Save feedback</button>
+                  </form>
+                </details>
+              </ng-container>
+            </div>
+          </div>
+        </article>
+        <div *ngIf="partial" class="stream-preview" aria-label="Answer in progress">{{partial}}</div>
+        <p *ngIf="busy || loading" class="status" role="status">{{busy ? 'Working on your request…' : 'Loading conversation…'}}</p>
+      </section>
+
+      <footer>
+        <div *ngIf="error" class="warning" role="alert">{{error}} <button *ngIf="retry" (click)="retry()" [disabled]="busy">Retry</button></div>
+        <div class="composer-notice" *ngIf="editing">Editing the latest prompt <button (click)="editing='';draft=''">Cancel edit</button></div>
+        <div class="composer-notice" *ngIf="pending && !editing">Complete or skip the clarification above. {{modelLabel(latest!.provider)}} will finish this turn.</div>
+        <div class="composer-notice" *ngIf="config && !active">Configure an API key and endpoint in the server environment to start chatting.</div>
+        <form (ngSubmit)="send()">
+          <textarea #composer id="composer" name="prompt" [(ngModel)]="draft" maxlength="16000" placeholder="Ask anything…" rows="2" (keydown.enter)="enter($event)" aria-label="Message" [readOnly]="busy"></textarea>
+          <button *ngIf="!busy" class="send" type="submit" [disabled]="loading || (pending && !editing) || !draft.trim() || !active" aria-label="Send message">↑</button>
+          <button *ngIf="busy" class="stop" type="button" (click)="controller?.abort()">Stop</button>
+        </form>
+      </footer>
+    </ng-container>
+  </main>
+</div>
